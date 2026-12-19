@@ -213,7 +213,7 @@ export function PublicReporteTrabajoViewer() {
                 <span>
                   el presupuesto{' '}
                   <Link
-                    to={`/p/presupuesto/${reporteTrabajo.presupuestos.public_id}`}
+                    to={`/p/presupuesto/${reporteTrabajo.presupuestos.public_slug || reporteTrabajo.presupuestos.public_id}`}
                     style={{ color: '#8b5cf6', fontWeight: 'bold', textDecoration: 'underline' }}
                   >
                     {reporteTrabajo.presupuestos.codigo || 'PRES'}
@@ -225,7 +225,7 @@ export function PublicReporteTrabajoViewer() {
                 <span>
                   el reporte técnico{' '}
                   <Link
-                    to={`/p/reporte/${reporteTrabajo.reportes.public_id}`}
+                    to={`/p/reporte/${reporteTrabajo.reportes.public_slug || reporteTrabajo.reportes.public_id}`}
                     style={{ color: '#d97706', fontWeight: 'bold', textDecoration: 'underline' }}
                   >
                     {reporteTrabajo.reportes.codigo || 'RT'}

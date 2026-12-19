@@ -273,8 +273,7 @@ export async function ensureUniqueDocumentSlug(
     let query = supabase
       .from(tableName)
       .select('id')
-      .eq('public_slug', slug)
-      .is('deleted_at', null);
+      .eq('public_slug', slug);
 
     if (excludeId) {
       query = query.neq('id', excludeId);
@@ -396,7 +395,7 @@ export const presupuestoService = {
   async getAll() {
     let { data, error } = await supabase
       .from('presupuestos')
-      .select(`*, consorcios (nombre, direccion, administraciones (nombre)), reportes (id, codigo, titulo, public_id)`)
+      .select(`*, consorcios (nombre, direccion, administraciones (nombre)), reportes (id, codigo, titulo, public_id, public_slug)`)
       .is('deleted_at', null)
       .order('created_at', { ascending: false });
 
@@ -507,7 +506,7 @@ export const reporteTrabajoService = {
   async getAll() {
     const { data, error } = await supabase
       .from('reportes_trabajo')
-      .select(`*, consorcios (nombre, direccion, administraciones (nombre)), presupuestos (id, codigo, titulo, public_id)`)
+      .select(`*, consorcios (nombre, direccion, administraciones (nombre)), presupuestos (id, codigo, titulo, public_id, public_slug)`)
       .is('deleted_at', null)
       .order('created_at', { ascending: false });
 

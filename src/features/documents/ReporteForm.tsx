@@ -146,15 +146,16 @@ export function ReporteForm({ onBack, editingId, defaultConsorcioId }: ReporteFo
 
   const mutation = useMutation({
     mutationFn: async (data: ReporteFormData) => {
+      const normalizedName = normalizeNombreEnlace(data.nombre_enlace || '');
       let finalSlug: string | null = null;
       let finalCode = codigoPublico;
-      if (data.nombre_enlace && data.nombre_enlace.trim()) {
+      if (normalizedName) {
         const uniqueRes = await reporteService.ensureUniqueSlug(
-          data.nombre_enlace,
+          normalizedName,
           codigoPublico,
           editingId || undefined
         );
-        finalSlug = uniqueRes.public_slug;
+        finalSlug = uniqueRes.public_slug || null;
         finalCode = uniqueRes.codigo_publico;
       }
 
@@ -162,7 +163,7 @@ export function ReporteForm({ onBack, editingId, defaultConsorcioId }: ReporteFo
         ...data,
         fotografias,
         incluir_fotografias: incluirFotografias,
-        nombre_enlace: data.nombre_enlace ? normalizeNombreEnlace(data.nombre_enlace) : null,
+        nombre_enlace: normalizedName || null,
         codigo_publico: finalCode,
         public_slug: finalSlug,
       };

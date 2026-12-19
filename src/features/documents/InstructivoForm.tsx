@@ -197,21 +197,22 @@ export function InstructivoForm({ onBack, editingId }: InstructivoFormProps) {
     mutationFn: async (data: InstructivoFormData) => {
       const primaryCam = camaras[0];
 
+      const normalizedName = normalizeNombreEnlace(data.nombre_enlace || '');
       let finalSlug: string | null = null;
       let finalCode = codigoPublico;
-      if (data.nombre_enlace && data.nombre_enlace.trim()) {
+      if (normalizedName) {
         const uniqueRes = await instructivoService.ensureUniqueSlug(
-          data.nombre_enlace,
+          normalizedName,
           codigoPublico,
           editingId || undefined
         );
-        finalSlug = uniqueRes.public_slug;
+        finalSlug = uniqueRes.public_slug || null;
         finalCode = uniqueRes.codigo_publico;
       }
 
       const payload = {
         ...data,
-        nombre_enlace: data.nombre_enlace ? normalizeNombreEnlace(data.nombre_enlace) : null,
+        nombre_enlace: normalizedName || null,
         codigo_publico: finalCode,
         public_slug: finalSlug,
         fecha_instalacion: data.fecha_instalacion || null,

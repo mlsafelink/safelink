@@ -37,8 +37,8 @@ export type Factura = {
     administracion_id?: string | null;
     administraciones?: { nombre: string } | null;
   };
-  presupuestos?: { id: string; titulo: string; codigo?: string | null; public_id: string } | null;
-  reportes_trabajo?: { id: string; titulo: string; codigo?: string | null; public_id: string } | null;
+  presupuestos?: { id: string; titulo: string; codigo?: string | null; public_id: string; public_slug?: string | null } | null;
+  reportes_trabajo?: { id: string; titulo: string; codigo?: string | null; public_id: string; public_slug?: string | null } | null;
 };
 
 export type FacturaInsert = Omit<
@@ -105,8 +105,8 @@ const SELECT_FULL = `
     administracion_id,
     administraciones (nombre)
   ),
-  presupuestos (id, titulo, codigo, public_id),
-  reportes_trabajo (id, titulo, codigo, public_id)
+  presupuestos (id, titulo, codigo, public_id, public_slug),
+  reportes_trabajo (id, titulo, codigo, public_id, public_slug)
 `;
 
 // ── Servicio ─────────────────────────────────────────────────────────────────
@@ -236,7 +236,7 @@ export const facturaService = {
     const [reportes, presupuestos, instructivos, reportesTrabajo, facturas] = await Promise.all([
       supabase
         .from('reportes')
-        .select('id, titulo, codigo, public_id, created_at')
+        .select('id, titulo, codigo, public_id, public_slug, created_at')
         .eq('consorcio_id', consorcioId)
         .is('deleted_at', null)
         .order('created_at', { ascending: false })
@@ -245,13 +245,13 @@ export const facturaService = {
       presupuestoId
         ? supabase
             .from('presupuestos')
-            .select('id, titulo, codigo, public_id, created_at, estado, aceptado_at')
+            .select('id, titulo, codigo, public_id, public_slug, created_at, estado, aceptado_at')
             .eq('id', presupuestoId)
             .is('deleted_at', null)
             .single()
         : supabase
             .from('presupuestos')
-            .select('id, titulo, codigo, public_id, created_at, estado, aceptado_at')
+            .select('id, titulo, codigo, public_id, public_slug, created_at, estado, aceptado_at')
             .eq('consorcio_id', consorcioId)
             .is('deleted_at', null)
             .order('created_at', { ascending: false })
@@ -259,7 +259,7 @@ export const facturaService = {
 
       supabase
         .from('instructivos')
-        .select('id, titulo, public_id, created_at')
+        .select('id, titulo, public_id, public_slug, created_at')
         .eq('consorcio_id', consorcioId)
         .is('deleted_at', null)
         .order('created_at', { ascending: false })
@@ -268,13 +268,13 @@ export const facturaService = {
       reporteTrabajoId
         ? supabase
             .from('reportes_trabajo')
-            .select('id, titulo, codigo, public_id, created_at')
+            .select('id, titulo, codigo, public_id, public_slug, created_at')
             .eq('id', reporteTrabajoId)
             .is('deleted_at', null)
             .single()
         : supabase
             .from('reportes_trabajo')
-            .select('id, titulo, codigo, public_id, created_at')
+            .select('id, titulo, codigo, public_id, public_slug, created_at')
             .eq('consorcio_id', consorcioId)
             .is('deleted_at', null)
             .order('created_at', { ascending: false })

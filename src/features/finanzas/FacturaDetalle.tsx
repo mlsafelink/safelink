@@ -31,13 +31,14 @@ function DocCard({
   icon: React.ElementType;
   label: string;
   color: string;
-  item: { id: string; titulo?: string; numero_factura?: string; pdf_url?: string | null; public_id?: string; created_at?: string } | null;
+  item: { id: string; titulo?: string; numero_factura?: string; pdf_url?: string | null; public_id?: string; public_slug?: string | null; created_at?: string } | null;
   publicSlug?: string;
 }) {
   const disponible = !!item;
   const pdfUrl = (item as any)?.pdf_url;
-  const publicUrl = item?.public_id && publicSlug
-    ? `${window.location.origin}/p/${publicSlug}/${item.public_id}`
+  const identifier = item?.public_slug || item?.public_id;
+  const publicUrl = identifier && publicSlug
+    ? `${window.location.origin}/p/${publicSlug}/${identifier}`
     : null;
 
   return (

@@ -175,22 +175,23 @@ export function ReporteTrabajoForm({ onBack, editingId }: ReporteTrabajoFormProp
       const selectedParticular = particulares.find(p => p.id === data.consorcio_id);
       const clienteNombre = data.cliente_nombre || selectedConsorcio?.nombre || selectedParticular?.nombre || 'Cliente';
 
+      const normalizedName = normalizeNombreEnlace(data.nombre_enlace || '');
       let finalSlug: string | null = null;
       let finalCode = codigoPublico;
-      if (data.nombre_enlace && data.nombre_enlace.trim()) {
+      if (normalizedName) {
         const uniqueRes = await reporteTrabajoService.ensureUniqueSlug(
-          data.nombre_enlace,
+          normalizedName,
           codigoPublico,
           editingId || undefined
         );
-        finalSlug = uniqueRes.public_slug;
+        finalSlug = uniqueRes.public_slug || null;
         finalCode = uniqueRes.codigo_publico;
       }
 
       const payload = {
         ...data,
         cliente_nombre: clienteNombre,
-        nombre_enlace: data.nombre_enlace ? normalizeNombreEnlace(data.nombre_enlace) : null,
+        nombre_enlace: normalizedName || null,
         codigo_publico: finalCode,
         public_slug: finalSlug,
         fotografias,

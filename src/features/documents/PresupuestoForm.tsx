@@ -134,8 +134,45 @@ export function PresupuestoForm({ onBack, editingId, defaultConsorcioId }: Presu
   }, [isEditing, presupuestos, editingId, reset]);
 
   const mutation = useMutation({
-    mutationFn: (payload: object) =>
-      isEditing ? presupuestoService.update(editingId!, payload) : presupuestoService.create(payload),
+    mutationFn: async (data: PresupuestoFormData) => {
+      const normalizedName = normalizeNombreEnlace(data.nombre_enlace || '');
+      let finalSlug: string | null = null;
+      let finalCode = codigoPublico;
+      if (normalizedName) {
+        const uniqueRes = await presupuestoService.ensureUniqueSlug(
+          normalizedName,
+          codigoPublico,
+          editingId || undefined
+        );
+        finalSlug = uniqueRes.public_slug || null;
+        finalCode = uniqueRes.codigo_publico;
+      }
+
+      const payload = {
+        consorcio_id: data.consorcio_id,
+        titulo: data.titulo,
+        fecha: data.fecha,
+        validez: data.validez || null,
+        garantia: data.garantia || null,
+        descripcion: data.descripcion || null,
+        total: parseFloat(data.total) || 0,
+        condiciones: data.condiciones || null,
+        observaciones: data.observaciones || null,
+        url_sitio_web: data.url_sitio_web || null,
+        telefono_soporte: data.telefono_soporte || null,
+        email_soporte: data.email_soporte || null,
+        horario_soporte: data.horario_soporte || null,
+        nombre_enlace: normalizedName || null,
+        codigo_publico: finalCode,
+        public_slug: finalSlug,
+        materiales: [], // Empty array for backwards compatibility
+        mano_obra: 0,
+        descuentos: 0,
+      };
+      return isEditing
+        ? presupuestoService.update(editingId!, payload)
+        : presupuestoService.create(payload);
+    },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['presupuestos'] });
       onBack();
@@ -143,25 +180,7 @@ export function PresupuestoForm({ onBack, editingId, defaultConsorcioId }: Presu
   });
 
   const onSubmit: SubmitHandler<PresupuestoFormData> = (data) => {
-    const payload = {
-      consorcio_id: data.consorcio_id,
-      titulo: data.titulo,
-      fecha: data.fecha,
-      validez: data.validez || null,
-      garantia: data.garantia || null,
-      descripcion: data.descripcion || null,
-      total: parseFloat(data.total) || 0,
-      condiciones: data.condiciones || null,
-      observaciones: data.observaciones || null,
-      url_sitio_web: data.url_sitio_web || null,
-      telefono_soporte: data.telefono_soporte || null,
-      email_soporte: data.email_soporte || null,
-      horario_soporte: data.horario_soporte || null,
-      materiales: [], // Empty array for backwards compatibility
-      mano_obra: 0,
-      descuentos: 0,
-    };
-    mutation.mutate(payload);
+    mutation.mutate(data);
   };
 
   if (!isDataLoaded) return <p className={styles.loading}>Cargando datos...</p>;
@@ -369,7 +388,11 @@ export function PresupuestoForm({ onBack, editingId, defaultConsorcioId }: Presu
               {isEditing ? 'Guardar Cambios' : 'Crear Presupuesto'}
             </Button>
           </div>
-          {mutation.isError && <p className={styles.errorMsg}>Error al guardar el presupuesto.</p>}
+          {mutation.isError && (
+            <p className={styles.errorMsg}>
+              Error al guardar el presupuesto: {(mutation.error as any)?.message || 'Error desconocido'}.
+            </p>
+          )}
         </form>
       </Card>
     </div>
