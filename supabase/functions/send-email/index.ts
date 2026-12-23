@@ -57,6 +57,7 @@ serve(async (req: Request) => {
     }
 
     const resend = new Resend(resendApiKey);
+    const defaultFrom = Deno.env.get('RESEND_FROM_EMAIL') || 'SafeLink <notificaciones@safelinkcloud.online>';
     const body = await req.json().catch(() => ({}));
 
     // ── Caso 1: Alerta legítima de seguridad SafeLink Security (SLS) ──
@@ -65,7 +66,7 @@ serve(async (req: Request) => {
       const subject = body.subject || '🔐 SafeLink Security — Alerta de seguridad';
 
       const result = await resend.emails.send({
-        from: 'SafeLink Security <onboarding@resend.dev>',
+        from: defaultFrom,
         to: [to],
         subject,
         html: body.html,
@@ -106,12 +107,12 @@ serve(async (req: Request) => {
         timeStyle: 'short',
       });
 
-      const subjectLabel = typeof body.reporte_titulo === 'string' && body.reporte_titulo.trim()
-        ? body.reporte_titulo.trim()
-        : (typeof body.reporte_codigo === 'string' && body.reporte_codigo.trim()
-          ? body.reporte_codigo.trim()
-          : 'Reporte técnico');
-      const subject = `🚨 [URGENTE] Solicitud de modificación de reporte — ${subjectLabel}`;
+      const rawClienteNombre = typeof body.cliente_nombre === 'string' && body.cliente_nombre.trim()
+        ? body.cliente_nombre.trim()
+        : (typeof body.consorcio_nombre === 'string' && body.consorcio_nombre.trim()
+          ? body.consorcio_nombre.trim()
+          : 'Cliente');
+      const subject = `Pedido de modificacion (${rawClienteNombre})`;
 
       const htmlBody = `
         <div style="font-family: Arial, sans-serif; max-width: 620px; margin: 0 auto; border: 2px solid #dc2626; border-radius: 10px; overflow: hidden; background-color: #ffffff; color: #1e293b;">
@@ -185,7 +186,7 @@ serve(async (req: Request) => {
       `;
 
       const result = await resend.emails.send({
-        from: 'SafeLink Documentos <onboarding@resend.dev>',
+        from: defaultFrom,
         to: [recipient],
         subject,
         html: htmlBody,
@@ -267,7 +268,7 @@ serve(async (req: Request) => {
     `;
 
     const result = await resend.emails.send({
-      from: 'SafeLink Web <onboarding@resend.dev>',
+      from: defaultFrom,
       to: [recipient],
       subject: `📩 Nueva consulta web: ${nombre || 'Interesado'} (${servicioNombre})`,
       html: htmlBody,
