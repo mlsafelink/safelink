@@ -1,7 +1,7 @@
 import { useState, useCallback, useEffect, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { reporteService, presupuestoService, instructivoService, reporteTrabajoService } from '@/services/documentService';
+import { reporteService, presupuestoService, instructivoService, reporteTrabajoService, type DocumentTableName } from '@/services/documentService';
 import { consorcioService } from '@/services/consorcioService';
 import { Card } from '@/components/ui/Card/Card';
 import { Button } from '@/components/ui/Button/Button';
@@ -19,6 +19,7 @@ import { PresupuestoForm } from './PresupuestoForm';
 import { InstructivoForm } from './InstructivoForm';
 import { ReporteTrabajoForm } from './ReporteTrabajoForm';
 import { ReporteHistorialModal } from './components/ReporteHistorialModal';
+import { DocumentAccessModal } from './components/DocumentAccessModal';
 import { copyToClipboard } from '@/utils/clipboard';
 import type { ReactElement } from 'react';
 import type { DocumentProps } from '@react-pdf/renderer';
@@ -70,6 +71,13 @@ export function DocumentPage() {
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [historialReporte, setHistorialReporte] = useState<any | null>(null);
+  const [accessModalDoc, setAccessModalDoc] = useState<{
+    tableName: DocumentTableName;
+    id: string;
+    titulo: string;
+    codigo?: string | null;
+    accessCount: number;
+  } | null>(null);
 
   // Filtros y ordenamiento
   const [filtroCliente, setFiltroCliente] = useState<string>('');
@@ -549,14 +557,25 @@ export function DocumentPage() {
 
                       <div className={styles.actionsDivider} />
 
-                      {/* Contador de accesos públicos */}
-                      <div
+                      {/* Contador de accesos públicos (clickeable para ver detalle) */}
+                      <button
+                        type="button"
                         className={`${styles.actionBtn} ${styles.btnCounter}`}
-                        title="Cantidad de accesos al enlace público"
+                        onClick={() =>
+                          setAccessModalDoc({
+                            tableName: activeTab,
+                            id: doc.id,
+                            titulo: doc.titulo,
+                            codigo: (doc as any).codigo ?? null,
+                            accessCount: (doc as any).access_count ?? 0,
+                          })
+                        }
+                        title="Ver historial de visualizaciones"
+                        aria-label={`Ver historial de visualizaciones (${(doc as any).access_count ?? 0})`}
                       >
                         <Eye size={13} className={styles.counterIcon} />
                         <span className={styles.counterValue}>{(doc as any).access_count ?? 0}</span>
-                      </div>
+                      </button>
                     </motion.div>
                   )}
                 </AnimatePresence>
@@ -573,6 +592,18 @@ export function DocumentPage() {
           reporteId={historialReporte.id}
           reporteTitulo={historialReporte.titulo}
           reporteCodigo={historialReporte.codigo}
+        />
+      )}
+
+      {accessModalDoc && (
+        <DocumentAccessModal
+          isOpen={!!accessModalDoc}
+          onClose={() => setAccessModalDoc(null)}
+          tableName={accessModalDoc.tableName}
+          documentId={accessModalDoc.id}
+          documentTitle={accessModalDoc.titulo}
+          documentCode={accessModalDoc.codigo}
+          totalViews={accessModalDoc.accessCount}
         />
       )}
     </div>

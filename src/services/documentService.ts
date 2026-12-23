@@ -187,11 +187,61 @@ export type InstructivoBloque = {
   contenido: string;
 };
 
+export type DocumentTableName = 'reportes' | 'presupuestos' | 'reportes_trabajo' | 'instructivos';
+
+export type DocumentAccessLog = {
+  id: string;
+  table_name: DocumentTableName;
+  document_id: string;
+  identifier: string | null;
+  ip_address: string | null;
+  country: string | null;
+  region: string | null;
+  city: string | null;
+  device_type: string | null;
+  os: string | null;
+  user_agent: string | null;
+  accessed_at: string;
+};
+
+// Evita doble registro accidental por doble montaje de StrictMode en la misma sesión de pestaña
+const recentAccessCalls = new Map<string, number>();
+const DEDUPE_WINDOW_MS = 1500;
+
 // ---- Función para registrar acceso público a documentos ----
 export async function trackDocumentAccess(
-  tableName: 'reportes' | 'presupuestos' | 'reportes_trabajo' | 'instructivos',
+  tableName: DocumentTableName,
   identifier: string
 ): Promise<number | null> {
+  if (!identifier) return null;
+
+  const dedupeKey = `${tableName}:${identifier}`;
+  const now = Date.now();
+  const lastCall = recentAccessCalls.get(dedupeKey);
+  if (lastCall && now - lastCall < DEDUPE_WINDOW_MS) {
+    return null;
+  }
+  recentAccessCalls.set(dedupeKey, now);
+
+  // 1. Vía principal: Edge Function del servidor (captura IP, ubicación, dispositivo, SO y suma +1 de forma atómica)
+  try {
+    const { data, error } = await supabase.functions.invoke('track-document-access', {
+      body: { table_name: tableName, identifier },
+    });
+
+    if (!error && data?.ok) {
+      return typeof data.access_count === 'number' ? data.access_count : null;
+    }
+
+    console.warn(
+      `[trackDocumentAccess] Edge Function no disponible para ${tableName}, usando contador RPC:`,
+      error?.message || data?.error
+    );
+  } catch (err) {
+    console.warn(`[trackDocumentAccess] Excepción invocando Edge Function en ${tableName}:`, err);
+  }
+
+  // 2. Fallback seguro: mantiene el contador histórico funcionando si la Edge Function aún no fue desplegada
   try {
     const { data, error } = await supabase.rpc('increment_document_access', {
       p_table_name: tableName,
@@ -206,6 +256,25 @@ export async function trackDocumentAccess(
     console.warn(`[trackDocumentAccess] Excepción al registrar acceso en ${tableName}:`, err);
     return null;
   }
+}
+
+// ---- Consulta de historial detallado de visualizaciones (solo usuarios autenticados vía RLS) ----
+export async function getDocumentAccessLogs(
+  tableName: DocumentTableName,
+  documentId: string
+): Promise<DocumentAccessLog[]> {
+  const { data, error } = await supabase
+    .from('document_access_logs')
+    .select('id, table_name, document_id, identifier, ip_address, country, region, city, device_type, os, user_agent, accessed_at')
+    .eq('table_name', tableName)
+    .eq('document_id', documentId)
+    .order('accessed_at', { ascending: false });
+
+  if (error) {
+    throw new Error(error.message || 'No se pudo cargar el historial de visualizaciones.');
+  }
+
+  return (data || []) as DocumentAccessLog[];
 }
 
 // ---- Función de generación de Códigos Únicos ----
