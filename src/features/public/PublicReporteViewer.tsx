@@ -118,7 +118,14 @@ export function PublicReporteViewer() {
 
     try {
       setSubmitting('modify');
-      await solicitarModificacion(publicId, texto, nombre);
+      await solicitarModificacion(publicId, texto, nombre, {
+        reporteTitulo: reporte.titulo,
+        reporteCodigo: reporte.codigo ?? null,
+        consorcioNombre: consorcioNombre ?? null,
+        reporteUrl: `${window.location.origin}/p/reporte/${reporte.public_slug || publicId}`,
+        editorUrl: `${window.location.origin}/documentos?tab=reportes&edit=${reporte.id}`,
+        notificacionesUrl: `${window.location.origin}/notificaciones`,
+      });
 
       queryClient.invalidateQueries({ queryKey: ['public-reporte-historial', publicId] });
 

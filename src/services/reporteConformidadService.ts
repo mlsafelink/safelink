@@ -159,14 +159,25 @@ export async function aceptarReporte(identifier: string, clienteNombre?: string 
   return data as ReporteAceptacionResultado;
 }
 
+export type ReporteModificacionEmailMeta = {
+  reporteTitulo?: string | null;
+  reporteCodigo?: string | null;
+  consorcioNombre?: string | null;
+  reporteUrl?: string | null;
+  editorUrl?: string | null;
+  notificacionesUrl?: string | null;
+};
+
 /**
- * Registra una solicitud de modificación del cliente
+ * Registra una solicitud de modificación del cliente y dispara un email URGENTE
+ * a ml.safelink@gmail.com mediante la Edge Function `send-email` (Resend).
  * Se ejecuta mediante RPC SECURITY DEFINER en el servidor.
  */
 export async function solicitarModificacion(
   identifier: string,
   descripcion: string,
-  clienteNombre?: string | null
+  clienteNombre?: string | null,
+  emailMeta?: ReporteModificacionEmailMeta
 ): Promise<ReporteModificacionResultado> {
   const { data, error } = await supabase.rpc('register_reporte_modificacion', {
     p_identifier: identifier,
@@ -181,7 +192,46 @@ export async function solicitarModificacion(
     throw new Error(error.message || 'No se pudo enviar la solicitud.');
   }
 
-  return data as ReporteModificacionResultado;
+  const result = data as ReporteModificacionResultado;
+
+  // Enviar notificación URGENTE por correo electrónico vía Resend (Edge Function send-email)
+  // No bloquea ni revierte la solicitud ya registrada si el servicio de correo falla transitoriamente.
+  try {
+    const origin = typeof window !== 'undefined' ? window.location.origin : '';
+    const publicIdentifier = result?.reporte_public_id || identifier;
+    const reporteUrl = emailMeta?.reporteUrl || (origin ? `${origin}/p/reporte/${publicIdentifier}` : null);
+    const editorUrl = emailMeta?.editorUrl || (origin && result?.reporte_id ? `${origin}/documentos?tab=reportes&edit=${result.reporte_id}` : null);
+    const notificacionesUrl = emailMeta?.notificacionesUrl || (origin ? `${origin}/notificaciones` : null);
+
+    const { data: emailData, error: emailError } = await supabase.functions.invoke('send-email', {
+      body: {
+        tipo: 'reporte_modificacion_solicitada',
+        urgente: true,
+        reporte_id: result?.reporte_id ?? null,
+        reporte_public_id: publicIdentifier,
+        reporte_titulo: emailMeta?.reporteTitulo ?? null,
+        reporte_codigo: emailMeta?.reporteCodigo ?? null,
+        version: result?.version ?? null,
+        cliente_nombre: clienteNombre ?? null,
+        consorcio_nombre: emailMeta?.consorcioNombre ?? null,
+        descripcion,
+        reporte_url: reporteUrl,
+        editor_url: editorUrl,
+        notificaciones_url: notificacionesUrl,
+      },
+    });
+
+    if (emailError || emailData?.ok === false) {
+      console.warn(
+        '[reporteConformidadService] No se pudo enviar el correo urgente de solicitud de modificación:',
+        emailError || emailData?.error
+      );
+    }
+  } catch (mailErr) {
+    console.warn('[reporteConformidadService] Excepción invocando send-email para solicitud de modificación:', mailErr);
+  }
+
+  return result;
 }
 
 /**
