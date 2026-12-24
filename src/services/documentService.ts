@@ -208,6 +208,51 @@ export type DocumentAccessLog = {
 const recentAccessCalls = new Map<string, number>();
 const DEDUPE_WINDOW_MS = 1500;
 
+// Obtiene ubicación aproximada por IP (sin GPS ni permisos al visitante),
+// reutilizando los mismos proveedores que landingService y securityService.
+async function fetchApproxGeo(): Promise<{ country: string | null; region: string | null; city: string | null }> {
+  const empty = { country: null, region: null, city: null };
+
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 2500);
+    const res = await fetch('https://ipwho.is/', { signal: controller.signal });
+    clearTimeout(timer);
+    if (res.ok) {
+      const json = await res.json();
+      if (json && json.success !== false) {
+        const country = typeof json.country === 'string' && json.country.trim() ? json.country.trim() : null;
+        const region = typeof json.region === 'string' && json.region.trim() ? json.region.trim() : null;
+        const city = typeof json.city === 'string' && json.city.trim() ? json.city.trim() : null;
+        if (country || region || city) return { country, region, city };
+      }
+    }
+  } catch {
+    // fallback silencioso
+  }
+
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 2500);
+    const res = await fetch('https://ipapi.co/json/', { signal: controller.signal });
+    clearTimeout(timer);
+    if (res.ok) {
+      const json = await res.json();
+      if (json && !json.error) {
+        return {
+          country: typeof json.country_name === 'string' && json.country_name.trim() ? json.country_name.trim() : null,
+          region: typeof json.region === 'string' && json.region.trim() ? json.region.trim() : null,
+          city: typeof json.city === 'string' && json.city.trim() ? json.city.trim() : null,
+        };
+      }
+    }
+  } catch {
+    // fallback silencioso
+  }
+
+  return empty;
+}
+
 // ---- Función para registrar acceso público a documentos ----
 export async function trackDocumentAccess(
   tableName: DocumentTableName,
@@ -223,35 +268,33 @@ export async function trackDocumentAccess(
   }
   recentAccessCalls.set(dedupeKey, now);
 
-  // 1. Vía principal: Edge Function del servidor (captura IP, ubicación, dispositivo, SO y suma +1 de forma atómica)
-  try {
-    const { data, error } = await supabase.functions.invoke('track-document-access', {
-      body: { table_name: tableName, identifier },
-    });
+  // Obtiene ubicación aproximada sin bloquear con errores;
+  // IP pública real, User-Agent, dispositivo, SO y fecha/hora se capturan en el servidor (PostgreSQL request.headers)
+  const geo = await fetchApproxGeo();
 
-    if (!error && data?.ok) {
-      return typeof data.access_count === 'number' ? data.access_count : null;
-    }
-
-    console.warn(
-      `[trackDocumentAccess] Edge Function no disponible para ${tableName}, usando contador RPC:`,
-      error?.message || data?.error
-    );
-  } catch (err) {
-    console.warn(`[trackDocumentAccess] Excepción invocando Edge Function en ${tableName}:`, err);
-  }
-
-  // 2. Fallback seguro: mantiene el contador histórico funcionando si la Edge Function aún no fue desplegada
   try {
     const { data, error } = await supabase.rpc('increment_document_access', {
       p_table_name: tableName,
       p_identifier: identifier,
+      p_country: geo.country,
+      p_region: geo.region,
+      p_city: geo.city,
     });
-    if (error) {
-      console.warn(`[trackDocumentAccess] No se pudo registrar acceso en ${tableName}:`, error.message);
+
+    if (!error) {
+      return typeof data === 'number' ? data : null;
+    }
+
+    // Compatibilidad si la migración SQL actualizada aún no se ejecutó en Supabase
+    const fallback = await supabase.rpc('increment_document_access', {
+      p_table_name: tableName,
+      p_identifier: identifier,
+    });
+    if (fallback.error) {
+      console.warn(`[trackDocumentAccess] No se pudo registrar acceso en ${tableName}:`, fallback.error.message);
       return null;
     }
-    return typeof data === 'number' ? data : null;
+    return typeof fallback.data === 'number' ? fallback.data : null;
   } catch (err) {
     console.warn(`[trackDocumentAccess] Excepción al registrar acceso en ${tableName}:`, err);
     return null;
