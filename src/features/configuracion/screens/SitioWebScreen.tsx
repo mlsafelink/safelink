@@ -16,26 +16,14 @@ import {
   Save, TrendingUp, Users, Calendar, CheckCircle2, Clock,
   ChevronDown, ChevronUp,
 } from 'lucide-react';
+import {
+  siteConfigService,
+  buildWhatsappUrl,
+  normalizeWhatsappNumber,
+  DEFAULT_SITE_CONFIG,
+  type SiteConfig,
+} from '@/services/siteConfigService';
 import styles from './SitioWebScreen.module.css';
-
-// ── Configuración del sitio (WhatsApp / Instagram) ─────────────
-type SiteConfig = {
-  whatsapp: string;
-  instagram: string;
-};
-
-const SITE_CONFIG_KEY = 'sl_site_config';
-
-function loadSiteConfig(): SiteConfig {
-  try {
-    const s = localStorage.getItem(SITE_CONFIG_KEY);
-    return s ? JSON.parse(s) : { whatsapp: '', instagram: 'instagram.com/ml.safelink' };
-  } catch { return { whatsapp: '', instagram: 'instagram.com/ml.safelink' }; }
-}
-
-function saveSiteConfig(cfg: SiteConfig) {
-  localStorage.setItem(SITE_CONFIG_KEY, JSON.stringify(cfg));
-}
 
 function formatFechaHora(isoDate: string) {
   try {
@@ -503,12 +491,42 @@ function GaleriaTab() {
 // ── Tab de Configuración ─────────────────────────────────────────
 function ConfigTab() {
   const toast = useToast();
-  const [cfg, setCfg] = useState<SiteConfig>(loadSiteConfig);
+  const [cfg, setCfg] = useState<SiteConfig>(DEFAULT_SITE_CONFIG);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
 
-  const handleSave = () => {
-    saveSiteConfig(cfg);
-    toast.success('Configuración guardada');
+  useEffect(() => {
+    let active = true;
+    siteConfigService.get().then((loaded) => {
+      if (active) {
+        setCfg(loaded);
+        setLoading(false);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const previewUrl = buildWhatsappUrl(cfg.whatsapp, cfg.whatsapp_mensaje);
+  const normalizedPreview = normalizeWhatsappNumber(cfg.whatsapp);
+
+  const handleSave = async () => {
+    setSaving(true);
+    try {
+      const saved = await siteConfigService.save(cfg);
+      setCfg(saved);
+      toast.success('Configuración guardada y publicada');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Error al guardar la configuración');
+    } finally {
+      setSaving(false);
+    }
   };
+
+  if (loading) {
+    return <p className={styles.configDesc}>Cargando configuración...</p>;
+  }
 
   return (
     <div className={styles.configSection}>
@@ -518,8 +536,8 @@ function ConfigTab() {
           <h3>WhatsApp</h3>
         </div>
         <p className={styles.configDesc}>
-          Número de WhatsApp para los botones de contacto. Incluí el código de área sin el "0" inicial.<br />
-          Ej: <code>5491112345678</code>
+          Número de WhatsApp para los botones de contacto del sitio web (abre la app en móvil o WhatsApp Web en PC).<br />
+          Incluí código de país y área sin "+" ni espacios. Ej: <code>5491112345678</code>
         </p>
         <input
           type="tel"
@@ -528,6 +546,26 @@ function ConfigTab() {
           value={cfg.whatsapp}
           onChange={e => setCfg(prev => ({ ...prev, whatsapp: e.target.value }))}
         />
+
+        <p className={styles.configDesc} style={{ marginTop: '0.85rem' }}>
+          Mensaje inicial predeterminado que se completa al abrir el chat:
+        </p>
+        <input
+          type="text"
+          className={styles.configInput}
+          placeholder="Hola! Quiero hacer una consulta."
+          value={cfg.whatsapp_mensaje}
+          onChange={e => setCfg(prev => ({ ...prev, whatsapp_mensaje: e.target.value }))}
+        />
+
+        {previewUrl && (
+          <p className={styles.configDesc} style={{ marginTop: '0.65rem' }}>
+            Enlace activo (<code>{normalizedPreview}</code>):{' '}
+            <a href={previewUrl} target="_blank" rel="noopener noreferrer">
+              Probar WhatsApp →
+            </a>
+          </p>
+        )}
       </div>
 
       <div className={styles.configCard}>
@@ -547,9 +585,14 @@ function ConfigTab() {
         />
       </div>
 
-      <button className={styles.saveBtn} onClick={handleSave} id="btn-guardar-config-sitio">
+      <button
+        className={styles.saveBtn}
+        onClick={handleSave}
+        disabled={saving}
+        id="btn-guardar-config-sitio"
+      >
         <Save size={16} />
-        Guardar configuración
+        {saving ? 'Guardando...' : 'Guardar configuración'}
       </button>
     </div>
   );

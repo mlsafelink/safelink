@@ -7,41 +7,32 @@ import { Testimonios } from './components/Testimonios';
 import { CategoryModal } from './components/CategoryModal';
 import type { ServicioTipo } from '@/services/landingService';
 import type { LandingGalleryCategory } from '@/services/landingGalleryService';
+import {
+  siteConfigService,
+  buildWhatsappUrl,
+  DEFAULT_SITE_CONFIG,
+  type SiteConfig,
+} from '@/services/siteConfigService';
 import iluminacionImg from '@/assets/iluminacion.jpeg';
 import redesImg from '@/assets/redes.jpeg';
 import seguridadImg from '@/assets/seguridad.jpeg';
 import styles from './LandingPage.module.css';
 
-// Configuración de WhatsApp e Instagram — se leen de localStorage si el admin los guardó
-function useSiteConfig() {
-  const [whatsapp, setWhatsapp] = useState('');
-  const [instagram, setInstagram] = useState('instagram.com/ml.safelink');
-  const [googleReviews, setGoogleReviews] = useState('https://www.google.com/search?q=SafeLink+reseñas');
+// Configuración de WhatsApp, Instagram y Google Reviews — desde Supabase (visible para todos los visitantes)
+function useSiteConfig(): SiteConfig {
+  const [cfg, setCfg] = useState<SiteConfig>(DEFAULT_SITE_CONFIG);
 
   useEffect(() => {
-    const stored = localStorage.getItem('sl_site_config');
-    if (stored) {
-      try {
-        const cfg = JSON.parse(stored);
-        if (cfg.whatsapp) setWhatsapp(cfg.whatsapp);
-        if (cfg.instagram) setInstagram(cfg.instagram);
-        if (cfg.googleReviews) setGoogleReviews(cfg.googleReviews);
-      } catch { /* noop */ }
-    }
+    let active = true;
+    siteConfigService.get().then((loaded) => {
+      if (active) setCfg(loaded);
+    });
+    return () => {
+      active = false;
+    };
   }, []);
 
-  return { whatsapp, instagram, googleReviews };
-}
-
-function buildWhatsappUrl(numero: string, servicio?: string) {
-  const base = numero
-    ? `https://wa.me/${numero.replace(/\D/g, '')}`
-    : '#formulario-consulta';
-  if (!numero) return base;
-  const msg = servicio
-    ? `Hola! Quiero consultar sobre ${servicio}.`
-    : 'Hola! Quiero hacer una consulta.';
-  return `${base}?text=${encodeURIComponent(msg)}`;
+  return cfg;
 }
 
 const SERVICIOS_CARDS: {
@@ -88,7 +79,8 @@ const TRUST_ITEMS = [
 ];
 
 export function LandingPage() {
-  const { whatsapp, instagram, googleReviews } = useSiteConfig();
+  const { whatsapp, whatsapp_mensaje: whatsappMensaje, instagram, google_reviews: googleReviews } = useSiteConfig();
+  const whatsappUrl = buildWhatsappUrl(whatsapp, whatsappMensaje);
   const [servicioForm, setServicioForm] = useState<ServicioTipo | undefined>(undefined);
   const [selectedCategory, setSelectedCategory] = useState<LandingGalleryCategory | null>(null);
   const formRef = useRef<HTMLElement>(null);
@@ -169,15 +161,26 @@ export function LandingPage() {
               >
                 Solicitá tu presupuesto
               </button>
-              <a
-                className={styles.btnGhost}
-                href={buildWhatsappUrl(whatsapp)}
-                target="_blank"
-                rel="noopener noreferrer"
-                id="hero-whatsapp"
-              >
-                ◉ Consultar por WhatsApp
-              </a>
+              {whatsappUrl ? (
+                <a
+                  className={styles.btnGhost}
+                  href={whatsappUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  id="hero-whatsapp"
+                >
+                  ◉ Consultar por WhatsApp
+                </a>
+              ) : (
+                <button
+                  type="button"
+                  className={styles.btnGhost}
+                  onClick={() => scrollToForm()}
+                  id="hero-whatsapp"
+                >
+                  ◉ Consultar por WhatsApp
+                </button>
+              )}
             </div>
             <div className={styles.trust}>
               {TRUST_ITEMS.map(t => (
@@ -277,15 +280,30 @@ export function LandingPage() {
               <p>
                 Contanos qué necesitás y te respondemos a la brevedad por WhatsApp para coordinar una visita o presupuesto.
               </p>
-              <a
-                className={styles.btnGhost}
-                href={buildWhatsappUrl(whatsapp)}
-                target="_blank"
-                rel="noopener noreferrer"
-                id="contact-whatsapp"
-              >
-                ◉ Abrir WhatsApp
-              </a>
+              {whatsappUrl ? (
+                <a
+                  className={styles.btnGhost}
+                  href={whatsappUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  id="contact-whatsapp"
+                >
+                  ◉ Abrir WhatsApp
+                </a>
+              ) : (
+                <button
+                  type="button"
+                  className={styles.btnGhost}
+                  onClick={() => {
+                    const descEl = document.getElementById('consulta-descripcion') || formRef.current;
+                    descEl?.focus?.();
+                    formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                  }}
+                  id="contact-whatsapp"
+                >
+                  ◉ Abrir WhatsApp
+                </button>
+              )}
             </div>
             <div className={styles.contactFormWrap}>
               <ConsultaForm servicioPreseleccionado={servicioForm} />
@@ -351,7 +369,11 @@ export function LandingPage() {
           </div>
           <div className={styles.social}>
             <a href={instagramUrl} target="_blank" rel="noopener noreferrer" id="footer-instagram">Instagram</a>
-            <a href={buildWhatsappUrl(whatsapp)} target="_blank" rel="noopener noreferrer" id="footer-whatsapp">WhatsApp</a>
+            {whatsappUrl ? (
+              <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" id="footer-whatsapp">WhatsApp</a>
+            ) : (
+              <a href="#formulario-consulta" id="footer-whatsapp">WhatsApp</a>
+            )}
             <a href={googleReviews} target="_blank" rel="noopener noreferrer" id="footer-google">Google Reviews</a>
           </div>
         </div>
