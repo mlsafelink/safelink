@@ -323,7 +323,7 @@ export function LandingPage() {
               <span>Google</span>
               <b>4.9</b>
               <span className={styles.stars}>★★★★★</span>
-              <small>+80 reseñas</small>
+              <small>8 reseñas</small>
             </div>
             <Testimonios />
             <p className={styles.reviewsLink}>
